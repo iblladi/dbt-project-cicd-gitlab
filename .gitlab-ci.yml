@@ -20,26 +20,18 @@ variables:
   before_script:
     - apt-get update && apt-get install -y docker.io
     
-    # 1. Clear any existing config to avoid the "gitlab-r-saas" project conflict
-    - gcloud config unset project
-    - gcloud config unset account
-    
-    # 2. Create the WIF config
-    - echo ${GITLAB_OIDC_TOKEN} > .ci_job_jwt_file
+    # 1. Use absolute paths for credentials so they persist after 'cd'
+    - echo ${GITLAB_OIDC_TOKEN} > /tmp/oidc_token
     - gcloud iam workload-identity-pools create-cred-config ${WORKLOAD_IDENTITY_PROVIDER}
         --service-account=${GOOGLE_SERVICE_ACCOUNT}
-        --output-file=.gcp_temp_cred.json
-        --credential-source-file=.ci_job_jwt_file
+        --output-file=/tmp/gcp_cred.json
+        --credential-source-file=/tmp/oidc_token
     
-    # 3. Explicitly set the project BEFORE logging in
-    - export GOOGLE_APPLICATION_CREDENTIALS=$(pwd)/.gcp_temp_cred.json
+    - export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp_cred.json
     - gcloud config set project ${PROJECT_ID}
-    
-    # 4. Authenticate and verify
     - gcloud auth login --cred-file=$GOOGLE_APPLICATION_CREDENTIALS --quiet
-    - gcloud auth list # This will show you exactly which account is active
     
-    # 5. Registry Auth
+    # 2. Configure Docker
     - gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
 
 # --- BUILD STAGE ---
@@ -49,11 +41,14 @@ build_image:
   extends: .gcp_auth_base
   services:
     - docker:24.0.5-dind
+  variables:
+    # Forces the docker client to connect to the dind service over the network
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
   script:
     # Build and Push
-    - cd masterclassdbt
-    - echo "Building dbt project from $(pwd)..."
-    - docker build -t $IMAGE_URI .
+    - echo "Building dbt project from subfolder..."
+    - docker build -t $IMAGE_URI ./masterclassdbt
     - docker push $IMAGE_URI
 
 # --- DEPLOY STAGE ---
