@@ -54,24 +54,24 @@ prepare_creds:
       - kaniko_out/
     expire_in: 1 hour
 
-# 2. BUILD IMAGE (using the distroless martizih/kaniko)
+# --- STEP 2: KANIKO BUILD ---
 build_image:
   stage: build
   image: 
-    name: martizih/kaniko:latest
-    entrypoint: [""] 
+    # OFFICIAL DEBUG IMAGE (includes /bin/sh to satisfy GitLab)
+    name: gcr.io/kaniko-project/executor:debug
+    entrypoint: [""]
   needs: ["prepare_creds"]
   variables:
-    # Pointing to the artifacts from the previous job
     DOCKER_CONFIG: ${CI_PROJECT_DIR}/kaniko_out/.docker
     GOOGLE_APPLICATION_CREDENTIALS: ${CI_PROJECT_DIR}/kaniko_out/gcp_cred.json
   script:
-    # NO SHELL COMMANDS ALLOWED HERE. Use list format:
-    - /kaniko/executor
-    - --context=${CI_PROJECT_DIR}/masterclassdbt
-    - --dockerfile=${CI_PROJECT_DIR}/masterclassdbt/Dockerfile
-    - --destination=${IMAGE_URI}
-    - --cache=true
+    # We use absolute paths to ensure Kaniko finds the files
+    - /kaniko/executor \
+        --context "${CI_PROJECT_DIR}/masterclassdbt" \
+        --dockerfile "${CI_PROJECT_DIR}/masterclassdbt/Dockerfile" \
+        --destination "${IMAGE_URI}" \
+        --cache=true
 
 # --- DEPLOY STAGE ---
 deploy_cloud_run:
