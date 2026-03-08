@@ -12,69 +12,53 @@ variables:
   WORKLOAD_IDENTITY_PROVIDER: projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/gitlab-pool/providers/gitlab
   IMAGE_URI: "$REGION-docker.pkg.dev/$PROJECT_ID/$AR_REPOSITORY/$AR_IMAGE_NAME:$CI_COMMIT_SHA"
 
-.id_tokens:
+# Reusable authentication block
+.gcp_auth_base:
   id_tokens:
     GITLAB_OIDC_TOKEN:
       aud: https://iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}
+  before_script:
+    # Authenticate GitLab OIDC -> GCP
+    - echo "Authenticating GitLab OIDC..."
+    - echo ${GITLAB_OIDC_TOKEN} > $CI_PROJECT_DIR/.ci_job_jwt_file
+    - gcloud iam workload-identity-pools create-cred-config ${WORKLOAD_IDENTITY_PROVIDER}
+        --service-account=${GOOGLE_SERVICE_ACCOUNT}
+        --output-file=$CI_PROJECT_DIR/.gcp_temp_cred.json
+        --credential-source-file=$CI_PROJECT_DIR/.ci_job_jwt_file
+    - export GOOGLE_APPLICATION_CREDENTIALS=$CI_PROJECT_DIR/.gcp_temp_cred.json
+    - gcloud auth login --cred-file=$GOOGLE_APPLICATION_CREDENTIALS --quiet
+    - gcloud config set project $PROJECT_ID
 
-# -------------------------------
-# Build stage: Official Kaniko
-# -------------------------------
-build:
+# --- BUILD STAGE ---
+build_image:
   stage: build
-  image:
-    name: gcr.io/kaniko-project/executor:v1.13.0-debug
-    entrypoint: [""]
+  image: google/cloud-sdk:slim
+  extends: .gcp_auth_base
+  services:
+    - docker:24.0.5-dind
   script:
-    - |
-      # 1. Create the directory Kaniko expects
-      mkdir -p /kaniko/.docker
-      
-      # 2. Create the GCP Workload Identity Credential file
-      cat <<EOF > /kaniko/google_creds.json
-      {
-        "type": "external_account",
-        "audience": "//iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}",
-        "subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
-        "token_url": "https://sts.googleapis.com/v1/token",
-        "service_account_impersonation_url": "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${GOOGLE_SERVICE_ACCOUNT}:generateAccessToken",
-        "credential_source": {
-          "file": "$CI_PROJECT_DIR/.ci_job_jwt_file"
-        }
-      }
-      EOF
+    # Install Docker CLI (cloud-sdk:slim doesn't have it by default)
+    - apt-get update && apt-get install -y docker.io
+    # Configure Docker to use GCP Artifact Registry
+    - gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
+    # Build and Push
+    - docker build -t $IMAGE_URI .
+    - docker push $IMAGE_URI
 
-      # 3. Create the Docker config to tell Kaniko to use GCP auth
-      echo "{\"credHelpers\":{\"$REGION-docker.pkg.dev\":\"gcr\"}}" > /kaniko/.docker/config.json
-    
-    - echo "${GITLAB_OIDC_TOKEN}" > "$CI_PROJECT_DIR/.ci_job_jwt_file"
-    - export GOOGLE_APPLICATION_CREDENTIALS=/kaniko/google_creds.json
-    
-    # 4. Build and Push
-    - /kaniko/executor 
-        --context "$CI_PROJECT_DIR/masterclassdbt" 
-        --dockerfile "dockerfile" 
-        --destination "$IMAGE_URI"
-
-# 3. Deploy Stage (Uses Cloud SDK)
-deploy:
+# --- DEPLOY STAGE ---
+deploy_cloud_run:
   stage: deploy
   image: google/cloud-sdk:slim
-  dependencies:
-    - build
+  extends: .gcp_auth_base
   script:
-    # Here gcloud IS available, so we use it
-    - echo "${GITLAB_OIDC_TOKEN}" > .ci_job_jwt_file
-    - gcloud iam workload-identity-pools create-cred-config "${WORKLOAD_IDENTITY_PROVIDER}" 
-        --service-account="${GOOGLE_SERVICE_ACCOUNT}" 
-        --output-file=.gcp_temp_cred.json 
-        --credential-source-file=.ci_job_jwt_file
-    - export GOOGLE_APPLICATION_CREDENTIALS=$(pwd)/.gcp_temp_cred.json
-    - gcloud auth login --cred-file=.gcp_temp_cred.json --quiet
-    
-    - gcloud run jobs deploy $JOB_NAME 
-        --image=$IMAGE_URI 
-        --region=$REGION 
-        --project=$PROJECT_ID 
-        --set-env-vars DBT_ENV=dev,DBT_PROFILES_DIR=/app 
-        --quiet
+    - echo "Deploying dbt project to Cloud Run Job..."
+    - |
+      gcloud run jobs deploy $JOB_NAME
+        --image $IMAGE_URI
+        --region $REGION
+        --service-account $GOOGLE_SERVICE_ACCOUNT
+        --set-env-vars DBT_ENV=$DBT_ENV
+        --max-retries 0
+    - echo "Deployment complete for $JOB_NAME"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
