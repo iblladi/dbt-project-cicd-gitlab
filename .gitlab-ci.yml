@@ -27,22 +27,40 @@ variables:
     - gcloud auth login --cred-file=$GOOGLE_APPLICATION_CREDENTIALS --quiet
 
 # --- BUILD STAGE ---
-build_image:
+# 1. New job to prepare credentials
+prepare_creds:
   stage: build
-  image: 
-    name: martizih/kaniko:latest
-    # Do NOT override entrypoint here; let it use Kaniko's default
-  variables:
-    # Point Kaniko to the file-based variables we created in the UI
-    DOCKER_CONFIG: /builds/$CI_PROJECT_PATH.tmp/DOCKER_CONFIG_JSON
+  image: google/cloud-sdk:slim
   id_tokens:
     GITLAB_OIDC_TOKEN:
       aud: https://iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}
   script:
+    - mkdir -p ./kaniko_out/.docker
+    - echo "{\"credHelpers\":{\"$REGION-docker.pkg.dev\":\"gcloud\"}}" > ./kaniko_out/.docker/config.json
+    # Generate the GCP credential configuration
+    - gcloud iam workload-identity-pools create-cred-config ${WORKLOAD_IDENTITY_PROVIDER}
+        --service-account=${GOOGLE_SERVICE_ACCOUNT}
+        --output-file=./kaniko_out/gcp_cred.json
+        --credential-source-file-content="${GITLAB_OIDC_TOKEN}"
+  artifacts:
+    paths:
+      - kaniko_out/
+
+# 2. Your Kaniko build job
+build_image:
+  stage: build
+  image: 
+    name: martizih/kaniko:latest
+    entrypoint: [""]
+  needs: ["prepare_creds"]
+  variables:
+    DOCKER_CONFIG: ${CI_PROJECT_DIR}/kaniko_out/.docker
+    GOOGLE_APPLICATION_CREDENTIALS: ${CI_PROJECT_DIR}/kaniko_out/gcp_cred.json
+  script:
+    - /kaniko/executor
     - --context=${CI_PROJECT_DIR}/masterclassdbt
     - --dockerfile=${CI_PROJECT_DIR}/masterclassdbt/Dockerfile
     - --destination=${IMAGE_URI}
-    - --cache=true
 
 # --- DEPLOY STAGE ---
 deploy_cloud_run:
