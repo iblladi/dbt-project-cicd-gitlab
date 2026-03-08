@@ -1,52 +1,42 @@
-# dbt_project
+# dbt Project
 
+## Overview
 
+**dbt (data build tool)** is a modern data engineering framework that enables data practitioners to transform raw data into analytics-ready datasets using SQL and Python. This project contains a collection of dbt models, tests, and configurations for building and maintaining a robust data transformation pipeline.
 
-## Getting started
+## What is dbt?
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+dbt allows you to:
+- **Write transformations as code** — Define data transformations in modular SQL or Python files
+- **Version control your data logic** — Track changes to transformation logic in Git
+- **Test and document data models** — Implement data quality checks and auto-generate documentation
+- **Manage dependencies** — Automatically handle the order of model execution
+- **Deploy with confidence** — Preview changes before applying them to production
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+## Project Structure
 
-## Add your files
+- `models/` — Contains dbt models (SQL files) that define data transformations
+- `tests/` — Data quality tests to validate model outputs
+- `macros/` — Reusable dbt code snippets and custom functions
+- `dbt_project.yml` — Project configuration and settings
+- `profiles.yml` — Connection credentials for target data warehouses
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## Getting Started
 
-```
-cd existing_repo
-git remote add origin https://gitlab.com/ibeytraininggcp-group/gcp_project/dbt_project.git
-git branch -M main
-git push -uf origin main
-```
+1. Install dbt: `pip install dbt-core dbt-[adapter]`
+2. Configure your connection in `profiles.yml`
+3. Run `dbt debug` to verify your connection
+4. Execute `dbt run` to build models
+5. Run `dbt test` to validate data quality
+6. Generate docs with `dbt docs generate`
 
-## Integrate with your tools
+## Key Features
 
-* [Set up project integrations](https://gitlab.com/ibeytraininggcp-group/gcp_project/dbt_project/-/settings/integrations)
-
-## Collaborate with your team
-
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
-
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+- Data transformation pipelines
+- Automated testing and validation
+- Documentation generation
+- Lineage tracking
+- Production deployment workflows
 
 ## Suggestions for a good README
 
