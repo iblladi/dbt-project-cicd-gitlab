@@ -18,7 +18,7 @@ variables:
       aud: https://iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}
 
 # -------------------------------
-# Build stage: Kaniko
+# Build stage: Kaniko debug
 # -------------------------------
 build:
   image:
@@ -49,10 +49,10 @@ deploy:
   image:
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:alpine
   stage: deploy
+  extends: .id_tokens
   dependencies:
     - build
   before_script:
-    - *id_tokens
     # Authenticate with Workload Identity Federation
     - echo "Authenticating GitLab OIDC..."
     - echo ${GITLAB_OIDC_TOKEN} > $CI_PROJECT_DIR/.ci_job_jwt_file
