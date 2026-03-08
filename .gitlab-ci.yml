@@ -33,32 +33,36 @@ prepare_creds:
   image: google/cloud-sdk:slim
   id_tokens:
     GITLAB_OIDC_TOKEN:
-      aud: https://iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}
+      aud: https://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/gitlab-pool/providers/gitlab
   script:
     - mkdir -p ./kaniko_out/.docker
     
-    # 1. Create the Docker config for Artifact Registry
-    - echo "{\"credHelpers\":{\"$REGION-docker.pkg.dev\":\"gcloud\"}}" > ./kaniko_out/.docker/config.json
+    # 1. Login using OIDC to get an Access Token
+    - echo "${GITLAB_OIDC_TOKEN}" > oidc_token.txt
+    - gcloud iam workload-identity-pools create-cred-config projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/gitlab-pool/providers/gitlab
+        --service-account=masterclass-sa-gitlab@${PROJECT_ID}.iam.gserviceaccount.com
+        --output-file=gcp_cred.json
+        --credential-source-file=oidc_token.txt
+    - export GOOGLE_APPLICATION_CREDENTIALS=$(pwd)/gcp_cred.json
+    - gcloud auth login --cred-file=$GOOGLE_APPLICATION_CREDENTIALS
     
-    # 2. Write the OIDC token to a physical file so gcloud can read it
-    - echo "${GITLAB_OIDC_TOKEN}" > ./kaniko_out/oidc_token.txt
+    # 2. Generate a temporary Access Token and put it in config.json
+    # This avoids needing the 'gcloud' binary in the Kaniko step
+    - ACCESS_TOKEN=$(gcloud auth print-access-token)
+    - |
+      echo "{\"auths\":{\"$REGION-docker.pkg.dev\":{\"auth\":\"$(echo -n _token:$ACCESS_TOKEN | base64 | tr -d '\n')\"}}}" > ./kaniko_out/.docker/config.json
     
-    # 3. Generate the GCP credential configuration using the file path
-    - gcloud iam workload-identity-pools create-cred-config ${WORKLOAD_IDENTITY_PROVIDER}
-        --service-account=${GOOGLE_SERVICE_ACCOUNT}
-        --output-file=./kaniko_out/gcp_cred.json
-        --credential-source-file=./kaniko_out/oidc_token.txt
-        
+    # 3. Also keep the cred file just in case for Kaniko's internals
+    - cp gcp_cred.json ./kaniko_out/gcp_cred.json
   artifacts:
     paths:
       - kaniko_out/
-    expire_in: 1 hour
+    expire_in: 1h
 
 # --- STEP 2: KANIKO BUILD ---
 build_image:
   stage: build
   image: 
-    # OFFICIAL DEBUG IMAGE (includes /bin/sh to satisfy GitLab)
     name: gcr.io/kaniko-project/executor:debug
     entrypoint: [""]
   needs: ["prepare_creds"]
@@ -66,7 +70,6 @@ build_image:
     DOCKER_CONFIG: ${CI_PROJECT_DIR}/kaniko_out/.docker
     GOOGLE_APPLICATION_CREDENTIALS: ${CI_PROJECT_DIR}/kaniko_out/gcp_cred.json
   script:
-    - ls -R ${CI_PROJECT_DIR}/masterclassdbt  # This will list everything in the folder
     - |
       /kaniko/executor \
         --context "${CI_PROJECT_DIR}/masterclassdbt" \
