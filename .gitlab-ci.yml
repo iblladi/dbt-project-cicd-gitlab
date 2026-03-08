@@ -10,6 +10,7 @@ variables:
   GOOGLE_PROJECT_NUMBER: ${PROJECT_NUMBER}
   GOOGLE_SERVICE_ACCOUNT: masterclass-sa-gitlab@${PROJECT_ID}.iam.gserviceaccount.com
   WORKLOAD_IDENTITY_PROVIDER: projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/gitlab-pool/providers/gitlab
+  IMAGE_URI: "$REGION-docker.pkg.dev/$PROJECT_ID/$AR_REPOSITORY/$AR_IMAGE_NAME:$CI_COMMIT_SHA"
 
 .id_tokens:
   id_tokens:
@@ -17,54 +18,47 @@ variables:
       aud: https://iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}
 
 # -------------------------------
-# before_script template: authenticate with GCP
-# -------------------------------
-.gcp_auth: &gcp_auth
-  - echo "${GITLAB_OIDC_TOKEN}" > .ci_job_jwt_file
-  - gcloud iam workload-identity-pools create-cred-config "${WORKLOAD_IDENTITY_PROVIDER}"
-      --service-account="${GOOGLE_SERVICE_ACCOUNT}"
-      --output-file=.gcp_temp_cred.json
-      --credential-source-file=.ci_job_jwt_file
-  - export GOOGLE_APPLICATION_CREDENTIALS=$(pwd)/.gcp_temp_cred.json
-  - gcloud auth login --cred-file=.gcp_temp_cred.json --quiet
-
-# -------------------------------
 # Build stage: Official Kaniko
 # -------------------------------
 build:
   stage: build
   image:
-    name: gcr.io/kaniko-project/executor:v1.13.0-debug # Debug version has a shell
+    name: gcr.io/kaniko-project/executor:v1.13.0-debug
     entrypoint: [""]
-  before_script:
-    - *gcp_auth
-    # Kaniko needs the config in a specific location for Artifact Registry
-    - mkdir -p /kaniko/.docker
-    - echo "{\"credHelpers\":{\"$REGION-docker.pkg.dev\":\"gcloud\"}}" > /kaniko/.docker/config.json
   script:
-    - /kaniko/executor
-      --context "$CI_PROJECT_DIR"
-      --dockerfile "$CI_PROJECT_DIR/Dockerfile"
-      --destination "$IMAGE_URI"
+    # Manually create the GCP Credential Configuration (replaces 'gcloud iam workload-identity-pools create-cred-config')
+    - |
+      echo "{\"type\": \"external_account\", \"audience\": \"//iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}\", \"subject_token_type\": \"urn:ietf:params:oauth:token-type:jwt\", \"token_url\": \"https://sts.googleapis.com/v1/token\", \"service_account_impersonation_url\": \"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${GOOGLE_SERVICE_ACCOUNT}:generateAccessToken\", \"credential_source\": { \"file\": \"$CI_PROJECT_DIR/.ci_job_jwt_file\" } }" > $CI_PROJECT_DIR/.gcp_temp_cred.json
+    - echo "${GITLAB_OIDC_TOKEN}" > $CI_PROJECT_DIR/.ci_job_jwt_file
+    - export GOOGLE_APPLICATION_CREDENTIALS=$CI_PROJECT_DIR/.gcp_temp_cred.json
+    
+    # Build and Push
+    - /kaniko/executor --context $CI_PROJECT_DIR --dockerfile $CI_PROJECT_DIR/Dockerfile --destination $IMAGE_URI
   artifacts:
     reports:
       dotenv: build.env
+  after_script:
+    - echo "IMAGE_URI=$IMAGE_URI" >> build.env
 
-# -------------------------------
-# Deploy stage: Cloud Run
-# -------------------------------
+# 3. Deploy Stage (Uses Cloud SDK)
 deploy:
   stage: deploy
   image: google/cloud-sdk:slim
   dependencies:
     - build
-  before_script:
-    - *gcp_auth
   script:
-    - echo "Deploying $IMAGE_URI to Cloud Run..."
-    - gcloud run jobs deploy $JOB_NAME
-        --image=$IMAGE_URI
-        --region=$REGION
-        --project=$PROJECT_ID
-        --set-env-vars DBT_ENV=dev,DBT_PROFILES_DIR=/app
+    # Here gcloud IS available, so we use it
+    - echo "${GITLAB_OIDC_TOKEN}" > .ci_job_jwt_file
+    - gcloud iam workload-identity-pools create-cred-config "${WORKLOAD_IDENTITY_PROVIDER}" 
+        --service-account="${GOOGLE_SERVICE_ACCOUNT}" 
+        --output-file=.gcp_temp_cred.json 
+        --credential-source-file=.ci_job_jwt_file
+    - export GOOGLE_APPLICATION_CREDENTIALS=$(pwd)/.gcp_temp_cred.json
+    - gcloud auth login --cred-file=.gcp_temp_cred.json --quiet
+    
+    - gcloud run jobs deploy $JOB_NAME 
+        --image=$IMAGE_URI 
+        --region=$REGION 
+        --project=$PROJECT_ID 
+        --set-env-vars DBT_ENV=dev,DBT_PROFILES_DIR=/app 
         --quiet
