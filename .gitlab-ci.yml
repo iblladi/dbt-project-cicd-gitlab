@@ -31,7 +31,7 @@ build_image:
   stage: build
   image: 
     # Using the community-supported fork (includes a shell for CI scripts)
-    name: martizih/kaniko:latest
+    name: martizih/kaniko:v1.26.4
     entrypoint: [""]
   id_tokens:
     GITLAB_OIDC_TOKEN:
