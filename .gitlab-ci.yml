@@ -26,38 +26,36 @@ variables:
     - export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp_cred.json
     - gcloud auth login --cred-file=$GOOGLE_APPLICATION_CREDENTIALS --quiet
 
-# --- BUILD STAGE (Kaniko Fixed) ---
+# --- BUILD STAGE ---
 build_image:
   stage: build
   image: 
-    # The 'debug' tag is essential because it contains /bin/sh
-    name: gcr.io/kaniko-project/executor:debug 
+    # Using the community-supported fork (includes a shell for CI scripts)
+    name: martizih/kaniko:latest
     entrypoint: [""]
   id_tokens:
     GITLAB_OIDC_TOKEN:
       aud: https://iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}
   script:
-    # Create the kaniko directory if it doesn't exist (debug image has a shell to do this)
+    # 1. Setup Auth for Google Artifact Registry
     - mkdir -p /kaniko/.docker
-    
-    # 1. Generate GCP Credential Config
     - echo ${GITLAB_OIDC_TOKEN} > /kaniko/oidc_token
-    
-    # Note: The debug image might not have 'gcloud' installed. 
-    # It is better to use the standard Kaniko configuration for Registry Auth.
-    # We will create a config.json that points to the Google Application Credentials.
+    # Kaniko can use a standard docker config.json with a credential helper for GCP
     - |
       echo "{\"credHelpers\":{\"$REGION-docker.pkg.dev\":\"gcloud\"}}" > /kaniko/.docker/config.json
     
-    - echo "{\"type\":\"external_account\",\"audience\":\"//iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}\",\"subject_token_type\":\"urn:ietf:params:oauth:token-type:jwt\",\"token_url\":\"https://sts.googleapis.com/v1/token\",\"service_account_impersonation_url\":\"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${GOOGLE_SERVICE_ACCOUNT}:generateAccessToken\",\"credential_source\":{\"file\":\"/kaniko/oidc_token\"}}" > /kaniko/google_creds.json
+    # 2. Configure Workload Identity for the Kaniko executor
+    - |
+      echo "{\"type\":\"external_account\",\"audience\":\"//iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}\",\"subject_token_type\":\"urn:ietf:params:oauth:token-type:jwt\",\"token_url\":\"https://sts.googleapis.com/v1/token\",\"service_account_impersonation_url\":\"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${GOOGLE_SERVICE_ACCOUNT}:generateAccessToken\",\"credential_source\":{\"file\":\"/kaniko/oidc_token\"}}" > /kaniko/google_creds.json
     
     - export GOOGLE_APPLICATION_CREDENTIALS=/kaniko/google_creds.json
 
-    # 2. Run the executor
-    - /kaniko/executor
-        --context "${CI_PROJECT_DIR}/masterclassdbt"
-        --dockerfile "Dockerfile"
-        --destination "${IMAGE_URI}"
+    # 3. Build and Push
+    # We use absolute paths to ensure Kaniko finds the files correctly
+    - /kaniko/executor \
+        --context "${CI_PROJECT_DIR}/masterclassdbt" \
+        --dockerfile "${CI_PROJECT_DIR}/masterclassdbt/Dockerfile" \
+        --destination "${IMAGE_URI}" \
         --cache=true
 
 # --- DEPLOY STAGE ---
