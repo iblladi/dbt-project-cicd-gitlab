@@ -1,4 +1,6 @@
-image: gcr.io/kaniko-project/executor:debug
+image: 
+  name : gcr.io/kaniko-project/executor:debug
+  entrypoint: [""]
 
 stages:
   - build
@@ -43,12 +45,11 @@ build:
   stage: build
   script:
     - echo "Building image with Kaniko..."
-    - /kaniko/executor --context $CI_PROJECT_DIR \
-        --dockerfile $CI_PROJECT_DIR/Dockerfile \
-        --destination $IMAGE_URI \
-        --oci-layout-path /kaniko/oci \
+    - /kaniko/executor --context $CI_PROJECT_DIR
+        --dockerfile $CI_PROJECT_DIR/Dockerfile
+        --destination $IMAGE_URI
+        --oci-layout-path /kaniko/oci
         --cleanup
-
 
 deploy:
   stage: deploy
