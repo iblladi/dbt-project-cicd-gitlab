@@ -66,11 +66,11 @@ build_image:
     DOCKER_CONFIG: ${CI_PROJECT_DIR}/kaniko_out/.docker
     GOOGLE_APPLICATION_CREDENTIALS: ${CI_PROJECT_DIR}/kaniko_out/gcp_cred.json
   script:
-    # We use absolute paths to ensure Kaniko finds the files
+    - ls -R ${CI_PROJECT_DIR}/masterclassdbt  # This will list everything in the folder
     - |
       /kaniko/executor \
         --context "${CI_PROJECT_DIR}/masterclassdbt" \
-        --dockerfile "${CI_PROJECT_DIR}/masterclassdbt/Dockerfile" \
+        --dockerfile "Dockerfile" \
         --destination "${IMAGE_URI}" \
         --cache=true
 
