@@ -18,16 +18,29 @@ variables:
     GITLAB_OIDC_TOKEN:
       aud: https://iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}
   before_script:
-    # Authenticate GitLab OIDC -> GCP
-    - echo "Authenticating GitLab OIDC..."
-    - echo ${GITLAB_OIDC_TOKEN} > $CI_PROJECT_DIR/.ci_job_jwt_file
+    - apt-get update && apt-get install -y docker.io
+    
+    # 1. Clear any existing config to avoid the "gitlab-r-saas" project conflict
+    - gcloud config unset project
+    - gcloud config unset account
+    
+    # 2. Create the WIF config
+    - echo ${GITLAB_OIDC_TOKEN} > .ci_job_jwt_file
     - gcloud iam workload-identity-pools create-cred-config ${WORKLOAD_IDENTITY_PROVIDER}
         --service-account=${GOOGLE_SERVICE_ACCOUNT}
-        --output-file=$CI_PROJECT_DIR/.gcp_temp_cred.json
-        --credential-source-file=$CI_PROJECT_DIR/.ci_job_jwt_file
-    - export GOOGLE_APPLICATION_CREDENTIALS=$CI_PROJECT_DIR/.gcp_temp_cred.json
+        --output-file=.gcp_temp_cred.json
+        --credential-source-file=.ci_job_jwt_file
+    
+    # 3. Explicitly set the project BEFORE logging in
+    - export GOOGLE_APPLICATION_CREDENTIALS=$(pwd)/.gcp_temp_cred.json
+    - gcloud config set project ${PROJECT_ID}
+    
+    # 4. Authenticate and verify
     - gcloud auth login --cred-file=$GOOGLE_APPLICATION_CREDENTIALS --quiet
-    - gcloud config set project $PROJECT_ID
+    - gcloud auth list # This will show you exactly which account is active
+    
+    # 5. Registry Auth
+    - gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
 
 # --- BUILD STAGE ---
 build_image:
@@ -37,10 +50,6 @@ build_image:
   services:
     - docker:24.0.5-dind
   script:
-    # Install Docker CLI (cloud-sdk:slim doesn't have it by default)
-    - apt-get update && apt-get install -y docker.io
-    # Configure Docker to use GCP Artifact Registry
-    - gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
     # Build and Push
     - docker build -t $IMAGE_URI .
     - docker push $IMAGE_URI
