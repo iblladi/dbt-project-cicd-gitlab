@@ -51,6 +51,8 @@ build_image:
     - docker:24.0.5-dind
   script:
     # Build and Push
+    - cd masterclassdbt
+    - echo "Building dbt project from $(pwd)..."
     - docker build -t $IMAGE_URI .
     - docker push $IMAGE_URI
 
