@@ -56,7 +56,7 @@ build_image:
     # 2. Run the executor
     - /kaniko/executor
         --context "${CI_PROJECT_DIR}/masterclassdbt"
-        --dockerfile "${CI_PROJECT_DIR}/masterclassdbt/Dockerfile"
+        --dockerfile "Dockerfile"
         --destination "${IMAGE_URI}"
         --cache=true
 
