@@ -38,12 +38,14 @@ before_script:
   - *gcp_auth
   - export IMAGE_URI=$REGION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY/$IMAGE_NAME:$CI_COMMIT_SHA
 
+# -------------------------------
+# Build stage: use Kaniko instead of docker
+# -------------------------------
 build:
   stage: build
   script:
-    - docker build -t $IMAGE_URI .
-    - docker push $IMAGE_URI
-
+    - echo "Building and pushing Docker image with Kaniko:" $IMAGE_URI
+    - "/kaniko/executor --context $CI_PROJECT_DIR --dockerfile $CI_PROJECT_DIR/Dockerfile --destination $IMAGE_URI --oci-layout-path /kaniko/oci --cleanup"
 deploy:
   stage: deploy
   dependencies:
