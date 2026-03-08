@@ -36,15 +36,23 @@ prepare_creds:
       aud: https://iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}
   script:
     - mkdir -p ./kaniko_out/.docker
+    
+    # 1. Create the Docker config for Artifact Registry
     - echo "{\"credHelpers\":{\"$REGION-docker.pkg.dev\":\"gcloud\"}}" > ./kaniko_out/.docker/config.json
-    # Generate the GCP credential configuration
-    - gcloud iam workload-identity-pools create-cred-config ${WORKLOAD_IDENTITY_PROVIDER}
-        --service-account=${GOOGLE_SERVICE_ACCOUNT}
-        --output-file=./kaniko_out/gcp_cred.json
-        --credential-source-file-content="${GITLAB_OIDC_TOKEN}"
+    
+    # 2. Write the OIDC token to a physical file so gcloud can read it
+    - echo "${GITLAB_OIDC_TOKEN}" > ./kaniko_out/oidc_token.txt
+    
+    # 3. Generate the GCP credential configuration using the file path
+    - gcloud iam workload-identity-pools create-cred-config ${WORKLOAD_IDENTITY_PROVIDER} \
+        --service-account=${GOOGLE_SERVICE_ACCOUNT} \
+        --output-file=./kaniko_out/gcp_cred.json \
+        --credential-source-file=./kaniko_out/oidc_token.txt
+        
   artifacts:
     paths:
       - kaniko_out/
+    expire_in: 1 hour
 
 # 2. Your Kaniko build job
 build_image:
@@ -54,6 +62,7 @@ build_image:
     entrypoint: [""]
   needs: ["prepare_creds"]
   variables:
+    # Tell Kaniko where to find the Docker and GCP credentials
     DOCKER_CONFIG: ${CI_PROJECT_DIR}/kaniko_out/.docker
     GOOGLE_APPLICATION_CREDENTIALS: ${CI_PROJECT_DIR}/kaniko_out/gcp_cred.json
   script:
@@ -61,6 +70,7 @@ build_image:
     - --context=${CI_PROJECT_DIR}/masterclassdbt
     - --dockerfile=${CI_PROJECT_DIR}/masterclassdbt/Dockerfile
     - --destination=${IMAGE_URI}
+    - --cache=true
 
 # --- DEPLOY STAGE ---
 deploy_cloud_run:
