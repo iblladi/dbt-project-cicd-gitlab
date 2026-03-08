@@ -30,33 +30,19 @@ variables:
 build_image:
   stage: build
   image: 
-    # Using the community-supported fork (includes a shell for CI scripts)
-    name: martizih/kaniko:v1.26.4
-    entrypoint: [""]
+    name: martizih/kaniko:latest
+    # Do NOT override entrypoint here; let it use Kaniko's default
+  variables:
+    # Point Kaniko to the file-based variables we created in the UI
+    DOCKER_CONFIG: /builds/$CI_PROJECT_PATH.tmp/DOCKER_CONFIG_JSON
   id_tokens:
     GITLAB_OIDC_TOKEN:
       aud: https://iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}
   script:
-    # 1. Setup Auth for Google Artifact Registry
-    - mkdir -p /kaniko/.docker
-    - echo ${GITLAB_OIDC_TOKEN} > /kaniko/oidc_token
-    # Kaniko can use a standard docker config.json with a credential helper for GCP
-    - |
-      echo "{\"credHelpers\":{\"$REGION-docker.pkg.dev\":\"gcloud\"}}" > /kaniko/.docker/config.json
-    
-    # 2. Configure Workload Identity for the Kaniko executor
-    - |
-      echo "{\"type\":\"external_account\",\"audience\":\"//iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}\",\"subject_token_type\":\"urn:ietf:params:oauth:token-type:jwt\",\"token_url\":\"https://sts.googleapis.com/v1/token\",\"service_account_impersonation_url\":\"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${GOOGLE_SERVICE_ACCOUNT}:generateAccessToken\",\"credential_source\":{\"file\":\"/kaniko/oidc_token\"}}" > /kaniko/google_creds.json
-    
-    - export GOOGLE_APPLICATION_CREDENTIALS=/kaniko/google_creds.json
-
-    # 3. Build and Push
-    # We use absolute paths to ensure Kaniko finds the files correctly
-    - /kaniko/executor \
-        --context "${CI_PROJECT_DIR}/masterclassdbt" \
-        --dockerfile "${CI_PROJECT_DIR}/masterclassdbt/Dockerfile" \
-        --destination "${IMAGE_URI}" \
-        --cache=true
+    - --context=${CI_PROJECT_DIR}/masterclassdbt
+    - --dockerfile=${CI_PROJECT_DIR}/masterclassdbt/Dockerfile
+    - --destination=${IMAGE_URI}
+    - --cache=true
 
 # --- DEPLOY STAGE ---
 deploy_cloud_run:
