@@ -31,8 +31,8 @@ variables:
     - gcloud config set project ${PROJECT_ID}
     - gcloud auth login --cred-file=$GOOGLE_APPLICATION_CREDENTIALS --quiet
     
-    # 2. Configure Docker
-    - gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
+    # 2. Configure Docker (Direct Login Approach)
+    - gcloud auth print-access-token --cred-file=$GOOGLE_APPLICATION_CREDENTIALS | docker login -u oauth2access_token --password-stdin $REGION-docker.pkg.dev
 
 # --- BUILD STAGE ---
 build_image:
