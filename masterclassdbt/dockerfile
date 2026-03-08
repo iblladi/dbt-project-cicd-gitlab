@@ -14,7 +14,7 @@ COPY pyproject.toml poetry.lock* ./
 
 # Install dependencies without creating a virtual environment (simpler in containers)
 RUN poetry config virtualenvs.create false && \
-    poetry install --no-root --no-dev
+    poetry install --no-root --only main
 
 # Copy project
 COPY . .
