@@ -1,6 +1,4 @@
-image:
-  name: gcr.io/kaniko-project/executor:latest
-  entrypoint: [""]
+image: gcr.io/google.com/cloudsdktool/cloud-sdk:alpine
 
 stages:
   - build
@@ -44,13 +42,14 @@ before_script:
 build:
   stage: build
   script:
-    - echo "Building and pushing Docker image with Kaniko:" $IMAGE_URI
-    - /kaniko/executor 
-      --context $CI_PROJECT_DIR
-      --dockerfile $CI_PROJECT_DIR/Dockerfile
-      --destination $IMAGE_URI
-      --oci-layout-path /kaniko/oci
-      --cleanup
+    - echo "Building image with Kaniko..."
+    - /kaniko/executor --context $CI_PROJECT_DIR \
+        --dockerfile $CI_PROJECT_DIR/Dockerfile \
+        --destination $IMAGE_URI \
+        --oci-layout-path /kaniko/oci \
+        --cleanup
+
+
 deploy:
   stage: deploy
   dependencies:
