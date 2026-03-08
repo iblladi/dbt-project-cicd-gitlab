@@ -25,15 +25,34 @@ build:
   image:
     name: gcr.io/kaniko-project/executor:v1.13.0-debug
     entrypoint: [""]
+  id_tokens:
+    GITLAB_OIDC_TOKEN:
+      aud: https://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/gitlab-pool/providers/gitlab
   script:
-    # Manually create the GCP Credential Configuration (replaces 'gcloud iam workload-identity-pools create-cred-config')
     - |
-      echo "{\"type\": \"external_account\", \"audience\": \"//iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}\", \"subject_token_type\": \"urn:ietf:params:oauth:token-type:jwt\", \"token_url\": \"https://sts.googleapis.com/v1/token\", \"service_account_impersonation_url\": \"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${GOOGLE_SERVICE_ACCOUNT}:generateAccessToken\", \"credential_source\": { \"file\": \"$CI_PROJECT_DIR/.ci_job_jwt_file\" } }" > $CI_PROJECT_DIR/.gcp_temp_cred.json
-    - echo "${GITLAB_OIDC_TOKEN}" > $CI_PROJECT_DIR/.ci_job_jwt_file
-    - export GOOGLE_APPLICATION_CREDENTIALS=$CI_PROJECT_DIR/.gcp_temp_cred.json
+      # 1. Create the GCP Credential file without complex escaping
+      cat <<EOF > /kaniko/config.json
+      {
+        "type": "external_account",
+        "audience": "//iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}",
+        "subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
+        "token_url": "https://sts.googleapis.com/v1/token",
+        "service_account_impersonation_url": "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${GOOGLE_SERVICE_ACCOUNT}:generateAccessToken",
+        "credential_source": {
+          "file": "$CI_PROJECT_DIR/.ci_job_jwt_file"
+        }
+      }
+      EOF
     
-    # Build and Push
-    - /kaniko/executor --context $CI_PROJECT_DIR --dockerfile $CI_PROJECT_DIR/Dockerfile --destination $IMAGE_URI
+    # 2. Save the OIDC token to the path expected by the config above
+    - echo "${GITLAB_OIDC_TOKEN}" > "$CI_PROJECT_DIR/.ci_job_jwt_file"
+    - export GOOGLE_APPLICATION_CREDENTIALS=/kaniko/config.json
+    
+    # 3. Build and Push (using the lowercase 'dockerfile' from your screenshot)
+    - /kaniko/executor 
+        --context "$CI_PROJECT_DIR/masterclassdbt" 
+        --dockerfile "dockerfile" 
+        --destination "$IMAGE_URI"
   artifacts:
     reports:
       dotenv: build.env
