@@ -44,9 +44,9 @@ prepare_creds:
     - echo "${GITLAB_OIDC_TOKEN}" > ./kaniko_out/oidc_token.txt
     
     # 3. Generate the GCP credential configuration using the file path
-    - gcloud iam workload-identity-pools create-cred-config ${WORKLOAD_IDENTITY_PROVIDER} \
-        --service-account=${GOOGLE_SERVICE_ACCOUNT} \
-        --output-file=./kaniko_out/gcp_cred.json \
+    - gcloud iam workload-identity-pools create-cred-config ${WORKLOAD_IDENTITY_PROVIDER}
+        --service-account=${GOOGLE_SERVICE_ACCOUNT}
+        --output-file=./kaniko_out/gcp_cred.json
         --credential-source-file=./kaniko_out/oidc_token.txt
         
   artifacts:
@@ -80,11 +80,11 @@ deploy_cloud_run:
   script:
     - echo "Deploying dbt project to Cloud Run Job..."
     - |
-      gcloud run jobs deploy $JOB_NAME \
-        --image $IMAGE_URI \
-        --region $REGION \
-        --service-account $GOOGLE_SERVICE_ACCOUNT \
-        --set-env-vars DBT_ENV=$DBT_ENV \
+      gcloud run jobs deploy $JOB_NAME
+        --image $IMAGE_URI
+        --region $REGION
+        --service-account $GOOGLE_SERVICE_ACCOUNT
+        --set-env-vars DBT_ENV=$DBT_ENV
         --max-retries 0
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
