@@ -22,9 +22,9 @@ variables:
 .before_script_template: &gcp_auth
   - echo "Authenticating GitLab OIDC..."
   - echo ${GITLAB_OIDC_TOKEN} > $CI_PROJECT_DIR/.ci_job_jwt_file
-  - gcloud iam workload-identity-pools create-cred-config ${WORKLOAD_IDENTITY_PROVIDER} \
-      --service-account=${GOOGLE_SERVICE_ACCOUNT} \
-      --output-file=$CI_PROJECT_DIR/.gcp_temp_cred.json \
+  - gcloud iam workload-identity-pools create-cred-config ${WORKLOAD_IDENTITY_PROVIDER}
+      --service-account=${GOOGLE_SERVICE_ACCOUNT}
+      --output-file=$CI_PROJECT_DIR/.gcp_temp_cred.json
       --credential-source-file=$CI_PROJECT_DIR/.ci_job_jwt_file
   - export GOOGLE_APPLICATION_CREDENTIALS=$CI_PROJECT_DIR/.gcp_temp_cred.json
   - gcloud config set project $PROJECT_ID --quiet
@@ -47,10 +47,10 @@ build:
     - chmod +x executor
   script:
     - echo "Building image with Kaniko..."
-    - ./executor --context $CI_PROJECT_DIR \
-        --dockerfile $CI_PROJECT_DIR/Dockerfile \
-        --destination $IMAGE_URI \
-        --oci-layout-path /kaniko/oci \
+    - ./executor --context $CI_PROJECT_DIR
+        --dockerfile $CI_PROJECT_DIR/Dockerfile
+        --destination $IMAGE_URI
+        --oci-layout-path /kaniko/oci
         --cleanup
   artifacts:
     expire_in: 1h
@@ -74,9 +74,9 @@ deploy:
   script:
     - export DBT_ENV=dev
     - echo "Deploying Cloud Run Job with DBT_ENV=$DBT_ENV"
-    - gcloud run jobs deploy $JOB_NAME \
-        --image=$IMAGE_URI \
-        --region=$REGION \
-        --project=$PROJECT_ID \
-        --set-env-vars DBT_ENV=$DBT_ENV,DBT_PROFILES_DIR=/app \
+    - gcloud run jobs deploy $JOB_NAME
+        --image=$IMAGE_URI
+        --region=$REGION
+        --project=$PROJECT_ID
+        --set-env-vars DBT_ENV=$DBT_ENV,DBT_PROFILES_DIR=/app
         --quiet
