@@ -5,8 +5,6 @@ stages:
   - deploy
 
 variables:
-  PROJECT_ID: ${PROJECT_ID}
-  REGION: ${REGION}
   REPOSITORY: ${AR_REPOSITORY}
   IMAGE_NAME: ${AR_IMAGE_NAME}
   JOB_NAME: ${JOB_NAME}
