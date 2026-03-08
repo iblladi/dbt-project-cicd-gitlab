@@ -70,7 +70,7 @@ build_image:
     - |
       /kaniko/executor \
         --context "${CI_PROJECT_DIR}/masterclassdbt" \
-        --dockerfile "Dockerfile" \
+        --dockerfile "dockerfile" \
         --destination "${IMAGE_URI}" \
         --cache=true
 
