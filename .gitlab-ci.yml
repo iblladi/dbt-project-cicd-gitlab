@@ -19,65 +19,52 @@ variables:
 # -------------------------------
 # before_script template: authenticate with GCP
 # -------------------------------
-.before_script_template: &gcp_auth
-  - echo "Authenticating GitLab OIDC..."
-  - echo ${GITLAB_OIDC_TOKEN} > $CI_PROJECT_DIR/.ci_job_jwt_file
-  - gcloud iam workload-identity-pools create-cred-config ${WORKLOAD_IDENTITY_PROVIDER}
-      --service-account=${GOOGLE_SERVICE_ACCOUNT}
-      --output-file=$CI_PROJECT_DIR/.gcp_temp_cred.json
-      --credential-source-file=$CI_PROJECT_DIR/.ci_job_jwt_file
-  - export GOOGLE_APPLICATION_CREDENTIALS=$CI_PROJECT_DIR/.gcp_temp_cred.json
-  - gcloud config set project $PROJECT_ID --quiet
-  - gcloud auth list
-  - gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
-  - rm -f $CI_PROJECT_DIR/.ci_job_jwt_file $CI_PROJECT_DIR/.gcp_temp_cred.json
-  - export IMAGE_URI=$REGION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY/$IMAGE_NAME:$CI_COMMIT_SHA
+.gcp_auth: &gcp_auth
+  - echo "${GITLAB_OIDC_TOKEN}" > .ci_job_jwt_file
+  - gcloud iam workload-identity-pools create-cred-config "${WORKLOAD_IDENTITY_PROVIDER}"
+      --service-account="${GOOGLE_SERVICE_ACCOUNT}"
+      --output-file=.gcp_temp_cred.json
+      --credential-source-file=.ci_job_jwt_file
+  - export GOOGLE_APPLICATION_CREDENTIALS=$(pwd)/.gcp_temp_cred.json
+  - gcloud auth login --cred-file=.gcp_temp_cred.json --quiet
 
 # -------------------------------
-# Build stage: Kaniko
+# Build stage: Official Kaniko
 # -------------------------------
 build:
-  image:
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk:alpine
   stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.13.0-debug # Debug version has a shell
+    entrypoint: [""]
   before_script:
     - *gcp_auth
-    # Download Kaniko executor
-    - curl -L -o executor https://github.com/GoogleContainerTools/kaniko/releases/download/v1.13.0/executor-linux-amd64
-    - chmod +x executor
+    # Kaniko needs the config in a specific location for Artifact Registry
+    - mkdir -p /kaniko/.docker
+    - echo "{\"credHelpers\":{\"$REGION-docker.pkg.dev\":\"gcloud\"}}" > /kaniko/.docker/config.json
   script:
-    - |
-      echo "Building image with Kaniko..."
-      ./executor --context $CI_PROJECT_DIR \
-        --dockerfile $CI_PROJECT_DIR/Dockerfile \
-        --destination $IMAGE_URI \
-        --oci-layout-path /kaniko/oci \
-        --cleanup
+    - /kaniko/executor
+      --context "$CI_PROJECT_DIR"
+      --dockerfile "$CI_PROJECT_DIR/Dockerfile"
+      --destination "$IMAGE_URI"
   artifacts:
-    expire_in: 1h
     reports:
-      dotenv: IMAGE_URI.env
-  after_script:
-    - echo "IMAGE_URI=$IMAGE_URI" >> IMAGE_URI.env
+      dotenv: build.env
 
 # -------------------------------
-# Deploy stage: Cloud Run using gcloud
+# Deploy stage: Cloud Run
 # -------------------------------
 deploy:
-  image:
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk:alpine
   stage: deploy
+  image: google/cloud-sdk:slim
   dependencies:
     - build
   before_script:
     - *gcp_auth
-    - source IMAGE_URI.env
   script:
-    - export DBT_ENV=dev
-    - echo "Deploying Cloud Run Job with DBT_ENV=$DBT_ENV"
-    - gcloud run jobs deploy $JOB_NAME \
-        --image=$IMAGE_URI \
-        --region=$REGION \
-        --project=$PROJECT_ID \
-        --set-env-vars DBT_ENV=$DBT_ENV,DBT_PROFILES_DIR=/app \
+    - echo "Deploying $IMAGE_URI to Cloud Run..."
+    - gcloud run jobs deploy $JOB_NAME
+        --image=$IMAGE_URI
+        --region=$REGION
+        --project=$PROJECT_ID
+        --set-env-vars DBT_ENV=dev,DBT_PROFILES_DIR=/app
         --quiet
