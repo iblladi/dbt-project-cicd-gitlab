@@ -54,18 +54,19 @@ prepare_creds:
       - kaniko_out/
     expire_in: 1 hour
 
-# 2. Your Kaniko build job
+# 2. BUILD IMAGE (using the distroless martizih/kaniko)
 build_image:
   stage: build
   image: 
     name: martizih/kaniko:latest
-    entrypoint: [""]
+    entrypoint: [""] 
   needs: ["prepare_creds"]
   variables:
-    # Tell Kaniko where to find the Docker and GCP credentials
+    # Pointing to the artifacts from the previous job
     DOCKER_CONFIG: ${CI_PROJECT_DIR}/kaniko_out/.docker
     GOOGLE_APPLICATION_CREDENTIALS: ${CI_PROJECT_DIR}/kaniko_out/gcp_cred.json
   script:
+    # NO SHELL COMMANDS ALLOWED HERE. Use list format:
     - /kaniko/executor
     - --context=${CI_PROJECT_DIR}/masterclassdbt
     - --dockerfile=${CI_PROJECT_DIR}/masterclassdbt/Dockerfile
