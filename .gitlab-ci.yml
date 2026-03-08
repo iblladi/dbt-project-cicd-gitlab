@@ -5,12 +5,20 @@ stages:
   - deploy
 
 variables:
-  PROJECT_ID: masterclassparis
-  REGION: europe-west1
-  REPOSITORY: masterclass-repo
-  IMAGE_NAME: dbt-job
-  JOB_NAME: dbt-job
-  DBT_ENV: dev
+  PROJECT_ID: ${PROJECT_ID}
+  REGION: ${REGION}
+  REPOSITORY: ${AR_REPOSITORY}
+  IMAGE_NAME: ${AR_IMAGE_NAME}
+  JOB_NAME: ${JOB_NAME}
+  DBT_ENV: ${DBT_ENV}
+  GOOGLE_PROJECT_NUMBER: ${PROJECT_NUMBER}
+  GOOGLE_SERVICE_ACCOUNT: masterclass-sa-gitlab@${PROJECT_ID}.iam.gserviceaccount.com
+  WORKLOAD_IDENTITY_PROVIDER: projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/gitlab-pool/providers/gitlab
+ 
+.id_tokens:
+  id_tokens:
+    GITLAB_OIDC_TOKEN:
+      aud: https://iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}
 
 .before_script_template: &gcp_auth
   - echo "Authenticating GitLab OIDC..."
@@ -39,6 +47,10 @@ deploy:
   dependencies:
     - build
   script:
+    # Use dev environment
+    - export DBT_ENV=dev
+    - echo "Deploying Cloud Run Job with DBT_ENV=$DBT_ENV"
+    # Deploy Cloud Run Job
     - gcloud run jobs deploy $JOB_NAME
         --image=$IMAGE_URI
         --region=$REGION
