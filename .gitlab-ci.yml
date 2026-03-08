@@ -1,6 +1,4 @@
-image:
-  name: gcr.io/kaniko-project/executor:latest
-  entrypoint: [""]
+image: gcr.io/kaniko-project/executor:latest
 
 stages:
   - build
