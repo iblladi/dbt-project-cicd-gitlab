@@ -1,0 +1,47 @@
+image: google/cloud-sdk:alpine
+
+stages:
+  - build
+  - deploy
+
+variables:
+  PROJECT_ID: masterclassparis
+  REGION: europe-west1
+  REPOSITORY: masterclass-repo
+  IMAGE_NAME: dbt-job
+  JOB_NAME: dbt-job
+  DBT_ENV: dev
+
+.before_script_template: &gcp_auth
+  - echo "Authenticating GitLab OIDC..."
+  - echo "$GITLAB_OIDC_TOKEN" > $CI_PROJECT_DIR/.ci_job_jwt_file
+  - gcloud iam workload-identity-pools create-cred-config $WORKLOAD_IDENTITY_PROVIDER \
+      --service-account=$GOOGLE_SERVICE_ACCOUNT \
+      --output-file=$CI_PROJECT_DIR/.gcp_temp_cred.json \
+      --credential-source-file=$CI_PROJECT_DIR/.ci_job_jwt_file
+  - export GOOGLE_APPLICATION_CREDENTIALS=$CI_PROJECT_DIR/.gcp_temp_cred.json
+  - gcloud config set project $PROJECT_ID
+  - gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
+  - rm -f $CI_PROJECT_DIR/.ci_job_jwt_file $CI_PROJECT_DIR/.gcp_temp_cred.json
+
+before_script:
+  - *gcp_auth
+  - export IMAGE_URI=$REGION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY/$IMAGE_NAME:$CI_COMMIT_SHA
+
+build:
+  stage: build
+  script:
+    - docker build -t $IMAGE_URI .
+    - docker push $IMAGE_URI
+
+deploy:
+  stage: deploy
+  dependencies:
+    - build
+  script:
+    - gcloud run jobs deploy $JOB_NAME \
+        --image=$IMAGE_URI \
+        --region=$REGION \
+        --project=$PROJECT_ID \
+        --set-env-vars DBT_ENV=$DBT_ENV,DBT_PROFILES_DIR=/app \
+        --quiet

@@ -1,0 +1,29 @@
+# Python virtual environment
+.venv/
+
+# Logs
+logs/
+masterclassdbt/logs/
+
+# Credentials / secrets
+cred/
+masterclassdbt/user.yml
+
+# dbt compiled artifacts
+masterclassdbt/target/
+masterclassdbt/dbt_packages/
+masterclassdbt/.dbt/
+
+# Bytecode / caches
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Editor configs (optional)
+.vscode/
+.idea/

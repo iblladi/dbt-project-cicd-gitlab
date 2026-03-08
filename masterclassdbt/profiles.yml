@@ -1,0 +1,24 @@
+masterclassdbt:
+  outputs:
+    local:
+      dataset: masterclassdbt
+      job_execution_timeout_seconds: 300
+      job_retries: 1
+      location: US
+      method: service-account
+      keyfile: C:\Users\iblla\source\GCP\DBT_PROJECT\cred\masterclassparis-sa-key.json
+      priority: interactive
+      project: masterclassparis
+      threads: 1
+      type: bigquery
+    dev:
+      dataset: masterclassdbt
+      job_execution_timeout_seconds: 300
+      job_retries: 1
+      location: US
+      method: oauth
+      priority: interactive
+      project: masterclassparis
+      threads: 1
+      type: bigquery
+  target: "{{ env_var('DBT_ENV', 'local') }}"
