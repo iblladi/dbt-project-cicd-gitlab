@@ -32,7 +32,7 @@ auth:
     - |
       gcloud iam workload-identity-pools create-cred-config \
         "${WORKLOAD_IDENTITY_PROVIDER}" \
-        --service-account-impersonate-email "${GOOGLE_SERVICE_ACCOUNT}" \
+        --service-account "${GOOGLE_SERVICE_ACCOUNT}" \
         --output-file /tmp/creds.json \
         --credential-source-file /tmp/jwt
     - gcloud auth login --cred-file=/tmp/creds.json --quiet
