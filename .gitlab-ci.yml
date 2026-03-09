@@ -81,4 +81,5 @@ deploy:
         --project="${PROJECT_ID}" \
         --service-account="masterclass-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
         --set-env-vars "DBT_ENV=${DBT_ENV:-dev},DBT_PROFILES_DIR=/app" \
+        --max-retries=0 \
         --quiet
