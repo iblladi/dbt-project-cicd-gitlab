@@ -53,35 +53,26 @@ variables:
 # -------------------------------
 build:
   stage: build
-  # Inherit the OIDC token definition (FIX #3)
   extends: .id_tokens
   image:
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk:alpine
+    name: gcr.io/kaniko-project/executor:v1.13.0-debug
     entrypoint: [""]
   before_script:
     - *gcp_auth
   script:
-    - echo "Building image ${IMAGE_URI} with Kaniko..."
-    # Pull the Kaniko executor from its official image and run it directly
+    - echo "Building image ${IMAGE_URI}..."
     - |
-      docker run --rm \
-        -v "${CI_PROJECT_DIR}:/workspace" \
-        -e GOOGLE_APPLICATION_CREDENTIALS=/workspace/.gcp_temp_cred.json \
-        gcr.io/kaniko-project/executor:${KANIKO_VERSION} \
-          --context /workspace \
-          --dockerfile /workspace/Dockerfile \
-          --destination "${IMAGE_URI}" \
-          --cleanup
-    # FIX #1: write the env file here, inside script, where IMAGE_URI is defined
+      /kaniko/executor \
+        --context "${CI_PROJECT_DIR}" \
+        --dockerfile "${CI_PROJECT_DIR}/Dockerfile" \
+        --destination "${IMAGE_URI}" \
+        --cleanup
     - echo "IMAGE_URI=${IMAGE_URI}" > "${CI_PROJECT_DIR}/image_uri.env"
-    - echo "Build complete — image pushed to ${IMAGE_URI}"
   artifacts:
     expire_in: 1h
     reports:
-      # FIX #6: explicit path avoids ambiguity
       dotenv: image_uri.env
   after_script:
-    # Clean up the GCP credential file after every job regardless of outcome
     - rm -f "${CI_PROJECT_DIR}/.gcp_temp_cred.json"
 
 # -------------------------------
