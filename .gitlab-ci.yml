@@ -12,7 +12,7 @@ variables:
   WORKLOAD_IDENTITY_PROVIDER: projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/gitlab-pool/providers/gitlab
   IMAGE_URI: "$REGION-docker.pkg.dev/$PROJECT_ID/$AR_REPOSITORY/$AR_IMAGE_NAME:$CI_COMMIT_SHA"
 
-# Reusable authentication block for non-Kaniko stages (like Deploy)
+# Standard reusable block for gcloud-based jobs
 .gcp_auth_base:
   id_tokens:
     GITLAB_OIDC_TOKEN:
@@ -27,43 +27,21 @@ variables:
     - gcloud auth login --cred-file=$GOOGLE_APPLICATION_CREDENTIALS --quiet
 
 # --- BUILD STAGE ---
-# 1. New job to prepare credentials
-prepare_creds:
-  stage: build
-  image: google/cloud-sdk:slim
-  id_tokens:
-    GITLAB_OIDC_TOKEN:
-      aud: https://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/gitlab-pool/providers/gitlab
-  script:
-    - mkdir -p ./kaniko_out/.docker
-    
-    # 1. Login using OIDC to get an Access Token
-    - echo ${GITLAB_OIDC_TOKEN} > /tmp/oidc_token
-    - gcloud iam workload-identity-pools create-cred-config ${WORKLOAD_IDENTITY_PROVIDER}
-        --service-account=${GOOGLE_SERVICE_ACCOUNT}
-        --output-file=/tmp/gcp_cred.json
-        --credential-source-file=/tmp/oidc_token
-    - export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp_cred.json
-    - gcloud auth login --cred-file=$GOOGLE_APPLICATION_CREDENTIALS --quiet
-    
-    # 3. Also keep the cred file just in case for Kaniko's internals
-    - cp /tmp/gcp_cred.json ./kaniko_out/gcp_cred.json
-  artifacts:
-    paths:
-      - kaniko_out/
-    expire_in: 1h
 
-# --- STEP 2: KANIKO BUILD ---
 build_image:
   stage: build
   image: 
     name: gcr.io/kaniko-project/executor:debug
     entrypoint: [""]
-  needs: ["prepare_creds"]
-  variables:
-    DOCKER_CONFIG: ${CI_PROJECT_DIR}/kaniko_out/.docker
-    GOOGLE_APPLICATION_CREDENTIALS: ${CI_PROJECT_DIR}/kaniko_out/gcp_cred.json
+  id_tokens:
+    GITLAB_OIDC_TOKEN:
+      aud: https://iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}
   script:
+    # Kaniko doesn't have gcloud, so we manually create the credential configuration
+    - |
+      echo "{\"type\": \"external_account\", \"audience\": \"//iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}\", \"subject_token_type\": \"urn:ietf:params:oauth:token-type:jwt\", \"token_url\": \"https://sts.googleapis.com/v1/token\", \"credential_source\": {\"file\": \"/tmp/oidc_token\"}, \"service_account_impersonation_url\": \"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${GOOGLE_SERVICE_ACCOUNT}:generateAccessToken\"}" > /kaniko/gcp_cred.json
+    - echo ${GITLAB_OIDC_TOKEN} > /tmp/oidc_token
+    - export GOOGLE_APPLICATION_CREDENTIALS=/kaniko/gcp_cred.json
     - |
       /kaniko/executor \
         --context "${CI_PROJECT_DIR}/masterclassdbt" \
@@ -72,14 +50,14 @@ build_image:
         --cache=true
 
 # --- DEPLOY STAGE ---
+
 deploy_cloud_run:
   stage: deploy
   image: google/cloud-sdk:slim
   extends: .gcp_auth_base
   script:
-    - echo "Deploying dbt project to Cloud Run Job..."
-    - |
-      gcloud run jobs deploy $JOB_NAME
+    - echo "Deploying to Cloud Run Job..."
+    - gcloud run jobs deploy $JOB_NAME
         --image $IMAGE_URI
         --region $REGION
         --service-account $GOOGLE_SERVICE_ACCOUNT
