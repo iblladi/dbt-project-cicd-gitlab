@@ -33,11 +33,9 @@ variables:
 .before_script_gcp_auth: &gcp_auth
   - echo "Authenticating with GCP via GitLab OIDC..."
   - echo "${GITLAB_OIDC_TOKEN}" > "${CI_PROJECT_DIR}/.ci_job_jwt_file"
-  - |
-    gcloud iam workload-identity-pools create-cred-config \
-      "${WORKLOAD_IDENTITY_PROVIDER}" \
-      --service-account-impersonate-email "${GOOGLE_SERVICE_ACCOUNT}" \
-      --output-file "${CI_PROJECT_DIR}/.gcp_temp_cred.json" \
+  - gcloud iam workload-identity-pools create-cred-config "${WORKLOAD_IDENTITY_PROVIDER}"
+      --service-account-impersonate-email "${GOOGLE_SERVICE_ACCOUNT}"
+      --output-file "${CI_PROJECT_DIR}/.gcp_temp_cred.json"
       --credential-source-file "${CI_PROJECT_DIR}/.ci_job_jwt_file"
   - rm -f "${CI_PROJECT_DIR}/.ci_job_jwt_file"
   - export GOOGLE_APPLICATION_CREDENTIALS="${CI_PROJECT_DIR}/.gcp_temp_cred.json"
