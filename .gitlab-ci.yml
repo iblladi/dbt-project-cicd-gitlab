@@ -64,3 +64,31 @@ build:
         --context "dir://${CI_PROJECT_DIR}/masterclassdbt"
         --dockerfile "${CI_PROJECT_DIR}/masterclassdbt/Dockerfile"
         --destination "${IMAGE_URI}"
+
+# Step 3: Deploy image to Cloud Run Job
+deploy:
+  stage: deploy
+  extends: .id_tokens
+  needs:
+    - job: auth
+      artifacts: true
+    - job: build
+  image: gcr.io/google.com/cloudsdktool/cloud-sdk:alpine
+  script:
+    - echo "${GITLAB_OIDC_TOKEN}" > /tmp/jwt
+    - |
+      gcloud iam workload-identity-pools create-cred-config \
+        "${WORKLOAD_IDENTITY_PROVIDER}" \
+        --service-account "${GOOGLE_SERVICE_ACCOUNT}" \
+        --output-file /tmp/creds.json \
+        --credential-source-file /tmp/jwt
+    - gcloud auth login --cred-file=/tmp/creds.json --quiet
+    - gcloud config set project "${PROJECT_ID}" --quiet
+    - |
+      gcloud run jobs deploy "${JOB_NAME}" \
+        --image="${IMAGE_URI}" \
+        --region="${REGION}" \
+        --project="${PROJECT_ID}" \
+        --set-env-vars "DBT_ENV=${DBT_ENV:-dev},DBT_PROFILES_DIR=/app" \
+        --quiet
+    - echo "Deployed ${IMAGE_URI} to Cloud Run Job '${JOB_NAME}'"
