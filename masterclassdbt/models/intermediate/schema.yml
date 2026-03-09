@@ -1,0 +1,25 @@
+version: 2
+
+models:
+  - name: inter_orders
+    columns:
+      - name: order_id
+        tests:
+          - unique
+          - not_null
+      - name: quantity
+        tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+      - name: payment_status
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['paid', 'pending', 'failed']
+      - name: payment_method
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['credit_card', 'paypal', 'bank_transfer']

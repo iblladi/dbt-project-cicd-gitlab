@@ -20,5 +20,4 @@ RUN poetry config virtualenvs.create false && \
 ENV PYTHONUNBUFFERED=1
 
 # Default command: dbt build
-ENTRYPOINT ["dbt"]
-CMD ["build"]
+CMD ["sh", "-c", "dbt deps && dbt build"]
