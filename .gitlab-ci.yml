@@ -53,8 +53,13 @@ build:
     name: gcr.io/kaniko-project/executor:v1.13.0-debug
     entrypoint: [""]
   script:
+    - echo "=== CI_PROJECT_DIR is ${CI_PROJECT_DIR} ==="
+    - ls -la "${CI_PROJECT_DIR}"
+    - echo "=== Looking for Dockerfile ==="
+    - find "${CI_PROJECT_DIR}" -name "Dockerfile" 2>/dev/null
     - mkdir -p /kaniko/.docker && cp kaniko-config.json /kaniko/.docker/config.json
     - /kaniko/executor
         --context "dir://${CI_PROJECT_DIR}"
-        --dockerfile Dockerfile
+        --dockerfile "${CI_PROJECT_DIR}/Dockerfile"
         --destination "${IMAGE_URI}"
+        --verbosity debug
