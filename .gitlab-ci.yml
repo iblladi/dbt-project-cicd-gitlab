@@ -56,6 +56,6 @@ build:
     - mkdir -p /kaniko/.docker && cp kaniko-config.json /kaniko/.docker/config.json
     - |
       /kaniko/executor \
-        --context "${CI_PROJECT_DIR}" \
+        --context "dir://${CI_PROJECT_DIR}" \
         --dockerfile "${CI_PROJECT_DIR}/Dockerfile" \
         --destination "${IMAGE_URI}"
