@@ -33,7 +33,7 @@ variables:
   - |
     gcloud iam workload-identity-pools create-cred-config \
       "${WORKLOAD_IDENTITY_PROVIDER}" \
-      --service-account-impersonate-email "${GOOGLE_SERVICE_ACCOUNT}" \
+      --service-account "${GOOGLE_SERVICE_ACCOUNT}" \
       --output-file "${CI_PROJECT_DIR}/.gcp_temp_cred.json" \
       --credential-source-file "${CI_PROJECT_DIR}/.ci_job_jwt_file"
   - rm -f "${CI_PROJECT_DIR}/.ci_job_jwt_file"
