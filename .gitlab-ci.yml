@@ -2,12 +2,6 @@ stages:
   - build
   - deploy
 
-# ---------------------------------------------------------------------------
-# Global variables
-# All secrets (PROJECT_ID, PROJECT_NUMBER, REGION, AR_REPOSITORY,
-# AR_IMAGE_NAME, JOB_NAME, DBT_ENV) must be set in
-# GitLab → Settings → CI/CD → Variables.
-# ---------------------------------------------------------------------------
 variables:
   REPOSITORY: ${AR_REPOSITORY}
   IMAGE_NAME: ${AR_IMAGE_NAME}
@@ -16,78 +10,74 @@ variables:
   GOOGLE_PROJECT_NUMBER: ${PROJECT_NUMBER}
   GOOGLE_SERVICE_ACCOUNT: masterclass-sa-gitlab@${PROJECT_ID}.iam.gserviceaccount.com
   WORKLOAD_IDENTITY_PROVIDER: projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/gitlab-pool/providers/gitlab
-  IMAGE_URI: "${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR_REPOSITORY}/${AR_IMAGE_NAME}:${CI_COMMIT_SHA}"
 
-# ── WIF auth via id_tokens ──────────────────────────────────────────────────
-.wif_auth: &wif_auth
+.id_tokens:
   id_tokens:
     GITLAB_OIDC_TOKEN:
       aud: https://iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}
-  before_script:
-    - echo "${GITLAB_OIDC_TOKEN}" > /tmp/oidc_token.json
-    - |
-      gcloud iam workload-identity-pools create-cred-config \
-        "${WORKLOAD_IDENTITY_PROVIDER}" \
-        --service-account="${GOOGLE_SERVICE_ACCOUNT}" \
-        --output-file=/tmp/gcp_creds.json \
-        --credential-source-file=/tmp/oidc_token.json
-    - export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp_creds.json
-    - gcloud auth login --cred-file=/tmp/gcp_creds.json --quiet
-    - gcloud config set project "${PROJECT_ID}"
 
-# ── Build & Push ────────────────────────────────────────────────────────────
-build-and-push:
+# -------------------------------
+# before_script template: authenticate with GCP
+# -------------------------------
+.before_script_template: &gcp_auth
+  - echo "Authenticating GitLab OIDC..."
+  - echo ${GITLAB_OIDC_TOKEN} > $CI_PROJECT_DIR/.ci_job_jwt_file
+  - gcloud iam workload-identity-pools create-cred-config ${WORKLOAD_IDENTITY_PROVIDER} \
+      --service-account=${GOOGLE_SERVICE_ACCOUNT} \
+      --output-file=$CI_PROJECT_DIR/.gcp_temp_cred.json \
+      --credential-source-file=$CI_PROJECT_DIR/.ci_job_jwt_file
+  - export GOOGLE_APPLICATION_CREDENTIALS=$CI_PROJECT_DIR/.gcp_temp_cred.json
+  - gcloud config set project $PROJECT_ID --quiet
+  - gcloud auth list
+  - gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
+  - rm -f $CI_PROJECT_DIR/.ci_job_jwt_file $CI_PROJECT_DIR/.gcp_temp_cred.json
+  - export IMAGE_URI=$REGION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY/$IMAGE_NAME:$CI_COMMIT_SHA
+
+# -------------------------------
+# Build stage: Kaniko
+# -------------------------------
+build:
+  image:
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:alpine
   stage: build
-  image: google/cloud-sdk:latest   # ← drop :slim, full image has more tools
-  services:
-    - name: docker:dind
-      alias: docker
-  variables:
-    DOCKER_HOST: tcp://docker:2376
-    DOCKER_TLS_CERTDIR: "/certs"
-    DOCKER_TLS_VERIFY: 1
-    DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
   before_script:
-    - apt-get install -y docker-ce-cli   # ← install docker CLI only
-    - echo "${GITLAB_OIDC_TOKEN}" > /tmp/oidc_token.json
-    - |
-      gcloud iam workload-identity-pools create-cred-config \
-        "${WORKLOAD_IDENTITY_PROVIDER}" \
-        --service-account="${GOOGLE_SERVICE_ACCOUNT}" \
-        --output-file=/tmp/gcp_creds.json \
-        --credential-source-file=/tmp/oidc_token.json
-    - export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp_creds.json
-    - gcloud auth login --cred-file=/tmp/gcp_creds.json --quiet
-    - gcloud config set project "${PROJECT_ID}"
-    - gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
-
-# ── Deploy to Cloud Run Job ─────────────────────────────────────────────────
-deploy-cloud-run-job:
-  stage: deploy
-  image: google/cloud-sdk:slim
-  <<: *wif_auth
-  before_script:
-    - echo "${GITLAB_OIDC_TOKEN}" > /tmp/oidc_token.json
-    - |
-      gcloud iam workload-identity-pools create-cred-config \
-        "${WORKLOAD_IDENTITY_PROVIDER}" \
-        --service-account="${GOOGLE_SERVICE_ACCOUNT}" \
-        --output-file=/tmp/gcp_creds.json \
-        --credential-source-file=/tmp/oidc_token.json
-    - export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp_creds.json
-    - gcloud auth login --cred-file=/tmp/gcp_creds.json --quiet
-    - gcloud config set project "${PROJECT_ID}"
+    - *gcp_auth
+    # Download Kaniko executor
+    - curl -L -o executor https://github.com/GoogleContainerTools/kaniko/releases/download/v1.13.0/executor-linux-amd64
+    - chmod +x executor
   script:
-    # Update the Cloud Run Job with the new image
     - |
-      gcloud run jobs update "${JOB_NAME}" \
-        --image="${IMAGE_URI}" \
-        --region="${REGION}" \
-        --set-env-vars="DBT_ENV=${DBT_ENV}" \
+      echo "Building image with Kaniko..."
+      ./executor --context $CI_PROJECT_DIR \
+        --dockerfile $CI_PROJECT_DIR/Dockerfile \
+        --destination $IMAGE_URI \
+        --oci-layout-path /kaniko/oci \
+        --cleanup
+  artifacts:
+    expire_in: 1h
+    reports:
+      dotenv: IMAGE_URI.env
+  after_script:
+    - echo "IMAGE_URI=$IMAGE_URI" >> IMAGE_URI.env
+
+# -------------------------------
+# Deploy stage: Cloud Run using gcloud
+# -------------------------------
+deploy:
+  image:
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:alpine
+  stage: deploy
+  dependencies:
+    - build
+  before_script:
+    - *gcp_auth
+    - source IMAGE_URI.env
+  script:
+    - export DBT_ENV=dev
+    - echo "Deploying Cloud Run Job with DBT_ENV=$DBT_ENV"
+    - gcloud run jobs deploy $JOB_NAME \
+        --image=$IMAGE_URI \
+        --region=$REGION \
+        --project=$PROJECT_ID \
+        --set-env-vars DBT_ENV=$DBT_ENV,DBT_PROFILES_DIR=/app \
         --quiet
-    # Optionally trigger an immediate execution
-    # - gcloud run jobs execute "${JOB_NAME}" --region="${REGION}" --wait
-  needs:
-    - build-and-push
-  only:
-    - main
