@@ -37,11 +37,29 @@ build_image:
     GITLAB_OIDC_TOKEN:
       aud: https://iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}
   script:
-    # Kaniko doesn't have gcloud, so we manually create the credential configuration
+    # 1. Create the directory first
+    - mkdir -p /kaniko/.setup/
+    
+    # 2. Write the OIDC token to the new directory
+    - echo "${GITLAB_OIDC_TOKEN}" > /kaniko/.setup/oidc_token
+    
+    # 3. Create the credential config pointing to that specific file
     - |
-      echo "{\"type\": \"external_account\", \"audience\": \"//iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}\", \"subject_token_type\": \"urn:ietf:params:oauth:token-type:jwt\", \"token_url\": \"https://sts.googleapis.com/v1/token\", \"credential_source\": {\"file\": \"/tmp/oidc_token\"}, \"service_account_impersonation_url\": \"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${GOOGLE_SERVICE_ACCOUNT}:generateAccessToken\"}" > /kaniko/gcp_cred.json
-    - echo ${GITLAB_OIDC_TOKEN} > /tmp/oidc_token
+      echo "{
+        \"type\": \"external_account\",
+        \"audience\": \"//iam.googleapis.com/${WORKLOAD_IDENTITY_PROVIDER}\",
+        \"subject_token_type\": \"urn:ietf:params:oauth:token-type:jwt\",
+        \"token_url\": \"https://sts.googleapis.com/v1/token\",
+        \"credential_source\": {
+          \"file\": \"/kaniko/.setup/oidc_token\"
+        },
+        \"service_account_impersonation_url\": \"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${GOOGLE_SERVICE_ACCOUNT}:generateAccessToken\"
+      }" > /kaniko/gcp_cred.json
+      
+    # 4. Export the path so Kaniko's underlying Go SDK finds it
     - export GOOGLE_APPLICATION_CREDENTIALS=/kaniko/gcp_cred.json
+    
+    # 5. Run the executor
     - |
       /kaniko/executor \
         --context "${CI_PROJECT_DIR}/masterclassdbt" \
