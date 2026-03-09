@@ -36,16 +36,14 @@ variables:
   - |
     gcloud iam workload-identity-pools create-cred-config \
       "${WORKLOAD_IDENTITY_PROVIDER}" \
-      --service-account="${GOOGLE_SERVICE_ACCOUNT}" \
-      --output-file="${CI_PROJECT_DIR}/.gcp_temp_cred.json" \
-      --credential-source-file="${CI_PROJECT_DIR}/.ci_job_jwt_file"
-  # Remove only the raw JWT — it is no longer needed and should not linger
+      --service-account-impersonate-email "${GOOGLE_SERVICE_ACCOUNT}" \
+      --output-file "${CI_PROJECT_DIR}/.gcp_temp_cred.json" \
+      --credential-source-file "${CI_PROJECT_DIR}/.ci_job_jwt_file"
   - rm -f "${CI_PROJECT_DIR}/.ci_job_jwt_file"
   - export GOOGLE_APPLICATION_CREDENTIALS="${CI_PROJECT_DIR}/.gcp_temp_cred.json"
   - gcloud config set project "${PROJECT_ID}" --quiet
-  - gcloud auth list
+  - gcloud auth login --cred-file="${CI_PROJECT_DIR}/.gcp_temp_cred.json" --quiet
   - gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
-  # Compose the full image URI once so every step uses the same value
   - export IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${IMAGE_NAME}:${CI_COMMIT_SHA}"
 
 # -------------------------------
