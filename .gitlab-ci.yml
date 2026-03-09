@@ -26,34 +26,36 @@ variables:
 
 # Step 1: Authenticate with GCP and generate Docker credentials for Kaniko
 auth:
-  stage: build
   image: gcr.io/google.com/cloudsdktool/cloud-sdk:alpine
   script:
     - echo "${GITLAB_OIDC_TOKEN}" > /tmp/jwt
     - |
       gcloud iam workload-identity-pools create-cred-config \
         "${WORKLOAD_IDENTITY_PROVIDER}" \
-        --service-account "${GOOGLE_SERVICE_ACCOUNT}" \
+        --service-account-impersonate-email "${GOOGLE_SERVICE_ACCOUNT}" \
         --output-file /tmp/creds.json \
         --credential-source-file /tmp/jwt
     - gcloud auth login --cred-file=/tmp/creds.json --quiet
-    - |
-      echo "{\"auths\":{\"${REGION}-docker.pkg.dev\":{\"auth\":\"$(echo -n "oauth2accesstoken:$(gcloud auth print-access-token)" | base64 | tr -d '\n')\"}}}" \
-        > kaniko-config.json
+    # Save the raw access token as a dotenv artifact so build job can use it fresh
+    - echo "GCP_ACCESS_TOKEN=$(gcloud auth print-access-token)" > token.env
   artifacts:
-    expire_in: 1h
-    paths:
-      - kaniko-config.json
+    expire_in: 30min
+    reports:
+      dotenv: token.env
 
-# Step 2: Build and push using Kaniko
 build:
-  stage: build
-  needs: [auth]
+  needs:
+    - job: auth
+      artifacts: true
   image:
     name: gcr.io/kaniko-project/executor:v1.13.0-debug
     entrypoint: [""]
   script:
-    - mkdir -p /kaniko/.docker && cp kaniko-config.json /kaniko/.docker/config.json
+    # Write config.json fresh at build time using the token from auth job
+    - mkdir -p /kaniko/.docker
+    - |
+      echo "{\"auths\":{\"${REGION}-docker.pkg.dev\":{\"auth\":\"$(echo -n "oauth2accesstoken:${GCP_ACCESS_TOKEN}" | base64 | tr -d '\n')\"}}}" \
+        > /kaniko/.docker/config.json
     - /kaniko/executor
         --context "dir://${CI_PROJECT_DIR}/masterclassdbt"
         --dockerfile "${CI_PROJECT_DIR}/masterclassdbt/Dockerfile"
