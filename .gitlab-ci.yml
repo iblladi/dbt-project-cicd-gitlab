@@ -38,9 +38,17 @@ variables:
 # ── Build & Push ────────────────────────────────────────────────────────────
 build-and-push:
   stage: build
-  image: google/cloud-sdk:slim
-  <<: *wif_auth
+  image: google/cloud-sdk:latest   # ← drop :slim, full image has more tools
+  services:
+    - name: docker:dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_TLS_VERIFY: 1
+    DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
   before_script:
+    - apt-get install -y docker-ce-cli   # ← install docker CLI only
     - echo "${GITLAB_OIDC_TOKEN}" > /tmp/oidc_token.json
     - |
       gcloud iam workload-identity-pools create-cred-config \
@@ -51,20 +59,7 @@ build-and-push:
     - export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp_creds.json
     - gcloud auth login --cred-file=/tmp/gcp_creds.json --quiet
     - gcloud config set project "${PROJECT_ID}"
-    # Configure Docker to authenticate with Artifact Registry
     - gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
-  script:
-    - docker build -t "${IMAGE_URI}" .
-    - docker push "${IMAGE_URI}"
-  services:
-    - docker:dind
-  variables:
-    DOCKER_HOST: tcp://docker:2376
-    DOCKER_TLS_CERTDIR: "/certs"
-    DOCKER_TLS_VERIFY: 1
-    DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
-  only:
-    - main
 
 # ── Deploy to Cloud Run Job ─────────────────────────────────────────────────
 deploy-cloud-run-job:
