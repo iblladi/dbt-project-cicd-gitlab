@@ -27,6 +27,8 @@ variables:
 # Step 1: Authenticate with GCP and generate Docker credentials for Kaniko
 auth:
   image: gcr.io/google.com/cloudsdktool/cloud-sdk:alpine
+  stage: build
+  extends: .id_tokens
   script:
     - echo "${GITLAB_OIDC_TOKEN}" > /tmp/jwt
     - |
@@ -44,6 +46,8 @@ auth:
       dotenv: token.env
 
 build:
+  stage: build
+  extends: .id_tokens
   needs:
     - job: auth
       artifacts: true
