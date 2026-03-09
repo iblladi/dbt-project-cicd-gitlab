@@ -10,7 +10,7 @@ RUN pip install --no-cache-dir poetry
 WORKDIR /app
 
 # Copy project
-COPY masterclassdbt/ ./
+COPY . .
 
 # Install dependencies without creating a virtual environment (simpler in containers)
 RUN poetry config virtualenvs.create false && \
