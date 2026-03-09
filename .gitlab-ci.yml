@@ -54,8 +54,7 @@ build:
     entrypoint: [""]
   script:
     - mkdir -p /kaniko/.docker && cp kaniko-config.json /kaniko/.docker/config.json
-    - |
-      /kaniko/executor \
-        --context "dir://${CI_PROJECT_DIR}" \
-        --dockerfile "${CI_PROJECT_DIR}/Dockerfile" \
+    - /kaniko/executor
+        --context "dir://${CI_PROJECT_DIR}"
+        --dockerfile Dockerfile
         --destination "${IMAGE_URI}"
