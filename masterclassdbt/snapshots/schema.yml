@@ -1,0 +1,10 @@
+snapshots:
+  - name: customer_snapshot
+    config:
+      target_schema: snapshots
+    columns:
+      - name: customer_id
+        tests:
+          - unique:
+              where: "dbt_valid_to is null"    # only test open records
+          - not_null
