@@ -1,0 +1,6 @@
+from_currency,to_currency,rate
+USD,EUR,0.92
+GBP,EUR,1.17
+CAD,EUR,0.68
+JPY,EUR,0.0062
+EUR,EUR,1.00

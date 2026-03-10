@@ -4,6 +4,7 @@ WITH CTE AS (select
     c.customer_id,
     p.product_id,
     d.date_id,
+    c.country,
     o.quantity,
     o.unit_price,
     o.quantity * o.unit_price as total_amount,
