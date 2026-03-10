@@ -1,6 +1,6 @@
 with orders as (
   select * from {{ ref('inter_orders') }}
-  where payment_status = 'completed'
+  where payment_status = 'paid'
 ),
 
 country_currency as (

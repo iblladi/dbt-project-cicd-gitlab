@@ -4,7 +4,6 @@ functions:
     config:
       schema: masterclassdbt_functions
       database: masterclassparis
-      volatility: deterministic
     arguments:                  # optional
       - name: amount          # required if arguments is specified
         data_type: float64       # required if arguments is specified
