@@ -1,0 +1,16 @@
+functions:
+  - name: convert_currency       # required
+    description: My UDF that converts currency amounts. # optional
+    config:
+      schema: udf_schema
+      database: udf_db
+      volatility: deterministic
+    arguments:                  # optional
+      - name: amount          # required if arguments is specified
+        data_type: float       # required if arguments is specified
+        description: The amount to convert. # optional
+      - name: exchange_rate
+        data_type: float       # required if arguments is specified
+        description: The exchange rate to use for conversion. # optional
+    returns:                    # required
+      data_type: float        # required
