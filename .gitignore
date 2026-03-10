@@ -27,3 +27,4 @@ Thumbs.db
 # Editor configs (optional)
 .vscode/
 .idea/
+masterclassdbt/.user.yml

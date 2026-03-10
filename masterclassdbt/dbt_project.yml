@@ -36,3 +36,5 @@ models:
 tests:
   masterclassdbt:
     +severity: warn
+    +store_failures: true
+    +schema: test_failures  # saves to a separate schema
