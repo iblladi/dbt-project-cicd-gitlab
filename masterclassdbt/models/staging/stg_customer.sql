@@ -10,7 +10,7 @@ with source as (
     from {{ source('raw', 'ecommerce_data') }}
 )
 
-select
+select DISTINCT
     {{ dbt_utils.generate_surrogate_key([
         'first_name',
         'last_name',
